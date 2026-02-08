@@ -47,7 +47,7 @@ class PaymentVerification extends PaytrClient
         $this->totalAmount = $this->request->input('total_amount');
         $this->hash = $this->request->input('hash');
         $this->failedReasonCode = $this->request->input('failed_reason_code', null);
-        $this->failedReasonMessage = $this->request->input('failed_reason_message', null);
+        $this->failedReasonMessage = $this->request->input('failed_reason_msg', null);
         $this->testMode = $this->request->input('test_mode', null);
         $this->paymentType = $this->request->input('payment_type');
         $this->currency = $this->request->input('currency');
