@@ -59,6 +59,11 @@ class PaymentVerification extends PaytrClient
         return $this->merchantOid;
     }
 
+    public function getStatus(): string
+    {
+        return $this->status;
+    }
+
     public function getTotalAmount(): float
     {
         return $this->totalAmount;
