@@ -6,21 +6,27 @@
 
 namespace Gizemsever\LaravelPaytr\Direkt;
 
+use Gizemsever\LaravelPaytr\Concerns\ReadsCallbackInput;
 use Gizemsever\LaravelPaytr\PaytrClient;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class DPaymentVerification extends PaytrClient
 {
+    use ReadsCallbackInput;
+
     private Request $request;
 
-    private string $merchantOid;
+    private ?string $merchantOid;
 
-    private string $status;
+    private ?string $status;
 
-    private float $totalAmount;
+    /**
+     * PayTR'nin gönderdiği ham değer (kuruş cinsinden, örn. "3456"). Hash bu değerle hesaplanır.
+     */
+    private ?string $totalAmount;
 
-    private string $hash;
+    private ?string $hash;
 
     private ?int $failedReasonCode;
 
@@ -44,17 +50,19 @@ class DPaymentVerification extends PaytrClient
 
     private function setup(): void
     {
-        $this->merchantOid = $this->request->input('merchant_oid');
-        $this->status = $this->request->input('status');
-        $this->totalAmount = $this->request->input('total_amount');
-        $this->hash = $this->request->input('hash');
-        $this->failedReasonCode = $this->request->input('failed_reason_code', null);
-        $this->failedReasonMessage = $this->request->input('failed_reason_message', null);
-        $this->testMode = $this->request->input('test_mode', null);
-        $this->paymentType = $this->request->input('payment_type');
-        $this->currency = $this->request->input('currency');
-        $this->paymentAmount = $this->request->input('payment_amount');
-        $this->uToken = $this->request->input('utoken', null);
+        $this->merchantOid = $this->stringInput($this->request, 'merchant_oid');
+        $this->status = $this->stringInput($this->request, 'status');
+        $this->totalAmount = $this->stringInput($this->request, 'total_amount');
+        $this->hash = $this->stringInput($this->request, 'hash');
+        $this->failedReasonCode = $this->intInput($this->request, 'failed_reason_code');
+        // PayTR alanı failed_reason_msg olarak gönderir; eski anahtar geriye dönük uyumluluk için okunur.
+        $this->failedReasonMessage = $this->stringInput($this->request, 'failed_reason_msg')
+            ?? $this->stringInput($this->request, 'failed_reason_message');
+        $this->testMode = $this->intInput($this->request, 'test_mode');
+        $this->paymentType = $this->stringInput($this->request, 'payment_type');
+        $this->currency = $this->stringInput($this->request, 'currency');
+        $this->paymentAmount = $this->intInput($this->request, 'payment_amount');
+        $this->uToken = $this->stringInput($this->request, 'utoken');
     }
 
     public function getRequest(): Request
@@ -62,22 +70,22 @@ class DPaymentVerification extends PaytrClient
         return $this->request;
     }
 
-    public function getMerchantOid(): string
+    public function getMerchantOid(): ?string
     {
         return $this->merchantOid;
     }
 
-    public function getStatus(): string
+    public function getStatus(): ?string
     {
         return $this->status;
     }
 
-    public function getTotalAmount(): float
+    public function getTotalAmount(): ?float
     {
-        return $this->totalAmount;
+        return $this->amountToFloat($this->totalAmount);
     }
 
-    public function getHash(): string
+    public function getHash(): ?string
     {
         return $this->hash;
     }
@@ -107,7 +115,7 @@ class DPaymentVerification extends PaytrClient
         return $this->currency;
     }
 
-    public function getPaymentAmount(): int
+    public function getPaymentAmount(): ?int
     {
         return $this->paymentAmount;
     }
@@ -117,20 +125,9 @@ class DPaymentVerification extends PaytrClient
         return $this->uToken;
     }
 
-    private function generateHash(): string
-    {
-        return $this->getMerchantOid().
-            $this->credentials['merchant_salt'].
-            $this->getStatus().
-            $this->getTotalAmount();
-    }
-
     public function verifyRequest(): bool
     {
-        $hash = $this->generateHash();
-        $token = $this->generateToken($hash);
-
-        return $token === $this->getHash();
+        return $this->hashMatches($this->merchantOid, $this->status, $this->totalAmount, $this->hash);
     }
 
     public function isSuccess(): bool
