@@ -6,21 +6,27 @@
 
 namespace Gizemsever\LaravelPaytr\Payment;
 
+use Gizemsever\LaravelPaytr\Concerns\ReadsCallbackInput;
 use Gizemsever\LaravelPaytr\PaytrClient;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class PaymentVerification extends PaytrClient
 {
+    use ReadsCallbackInput;
+
     private Request $request;
 
-    private string $merchantOid;
+    private ?string $merchantOid;
 
-    private string $status;
+    private ?string $status;
 
-    private float $totalAmount;
+    /**
+     * PayTR'nin gönderdiği ham değer (kuruş cinsinden, örn. "3456"). Hash bu değerle hesaplanır.
+     */
+    private ?string $totalAmount;
 
-    private string $hash;
+    private ?string $hash;
 
     private ?int $failedReasonCode;
 
@@ -42,34 +48,34 @@ class PaymentVerification extends PaytrClient
 
     private function setup(): void
     {
-        $this->merchantOid = $this->request->input('merchant_oid');
-        $this->status = $this->request->input('status');
-        $this->totalAmount = $this->request->input('total_amount');
-        $this->hash = $this->request->input('hash');
-        $this->failedReasonCode = $this->request->input('failed_reason_code', null);
-        $this->failedReasonMessage = $this->request->input('failed_reason_msg', null);
-        $this->testMode = $this->request->input('test_mode', null);
-        $this->paymentType = $this->request->input('payment_type');
-        $this->currency = $this->request->input('currency');
+        $this->merchantOid = $this->stringInput($this->request, 'merchant_oid');
+        $this->status = $this->stringInput($this->request, 'status');
+        $this->totalAmount = $this->stringInput($this->request, 'total_amount');
+        $this->hash = $this->stringInput($this->request, 'hash');
+        $this->failedReasonCode = $this->intInput($this->request, 'failed_reason_code');
+        $this->failedReasonMessage = $this->stringInput($this->request, 'failed_reason_msg');
+        $this->testMode = $this->intInput($this->request, 'test_mode');
+        $this->paymentType = $this->stringInput($this->request, 'payment_type');
+        $this->currency = $this->stringInput($this->request, 'currency');
         $this->paymentAmount = $this->request->input('payment_amount');
     }
 
-    public function getMerchantOid(): string
+    public function getMerchantOid(): ?string
     {
         return $this->merchantOid;
     }
 
-    public function getStatus(): string
+    public function getStatus(): ?string
     {
         return $this->status;
     }
 
-    public function getTotalAmount(): float
+    public function getTotalAmount(): ?float
     {
-        return $this->totalAmount;
+        return $this->amountToFloat($this->totalAmount);
     }
 
-    public function getHash(): string
+    public function getHash(): ?string
     {
         return $this->hash;
     }
@@ -106,9 +112,7 @@ class PaymentVerification extends PaytrClient
 
     public function verifyRequest(): bool
     {
-        $generatedHash = $this->generateHash();
-
-        return $generatedHash === $this->hash;
+        return $this->hashMatches($this->merchantOid, $this->status, $this->totalAmount, $this->hash);
     }
 
     public function isSuccess(): bool
@@ -119,16 +123,5 @@ class PaymentVerification extends PaytrClient
     public function getProcessedResponse(): Response
     {
         return response('OK', Response::HTTP_OK);
-    }
-
-    private function generateHash(): string
-    {
-        $hashStr = ''.
-            $this->merchantOid.
-            $this->credentials['merchant_salt'].
-            $this->status.
-            $this->totalAmount;
-
-        return base64_encode(hash_hmac('sha256', $hashStr, $this->credentials['merchant_key'], true));
     }
 }
